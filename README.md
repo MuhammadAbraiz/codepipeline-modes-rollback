@@ -1,34 +1,61 @@
-# CodePipeline execution modes and rollback, on AWS Emulator
+# CodePipeline execution modes and rollback
 
-Tests overlapping releases and stage rollback in SUPERSEDED, QUEUED and PARALLEL mode.
-The pipeline is S3 source -> manual approval -> S3 deploy. The tests read the deployed file back to see which version is live.
+Tests overlapping releases, approvals and stage rollback in SUPERSEDED, QUEUED and PARALLEL mode. The pipeline is
+S3 source -> manual approval -> S3 deploy. The tests read the deployed file to see which version is live.
 
-**These are AWS Emulator 1.0.826 results, not real AWS results.** The emulator disagrees with AWS's docs in four places:
+There are two separate programs:
+- `awslab/` runs on **real AWS** (us-west-2).
+- `lab.py` runs only on **AWS Emulator 1.0.826** and refuses any other endpoint or account.
 
-| Test | Emulator | AWS docs |
-|---|---|---|
-| stage rollback in PARALLEL mode | works | not available |
-| create PARALLEL with `onFailure=ROLLBACK` | accepted | can't be added |
-| PARALLEL approval token from `GetPipelineState` | returned | not available; use `externalExecutionId` from `ListActionExecutions` |
-| roll back to a rollback | works | not allowed |
+## Results
 
-The PARALLEL approval code won't work unchanged on AWS.
+`results/aws/aws-full-2`, `-3` and `-4` used the same code and gave identical results once IDs were removed. In `aws-full-1`, 11 of the 13
+tests stopped because of a bug in the test code, so only its 2 `onFailure` results are valid. The bug was fixed before run 2.
 
-## Run it
+| Test | Emulator | AWS docs | Real AWS (3 runs) |
+|---|---|---|---|
+| create PARALLEL with `onFailure=ROLLBACK` | accepted | not allowed | rejected |
+| PARALLEL token in `GetPipelineState` | returned | not available | not returned |
+| roll back to a rollback | worked | not allowed | rejected |
+| manual stage rollback in PARALLEL | worked | not available | worked |
 
-You need Python 3.12 and AWS Emulator 1.0.826.
+**Don't rely on the last row.** The docs say it isn't available. These runs used one Region and an S3 deploy action, on one day.
+
+## Check the results offline
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pytest -q awslab/tests
+.venv/bin/python -m awslab.summarize overlap results/aws/aws-full-{2,3,4}
+.venv/bin/python -m awslab.summarize rollback results/aws/aws-full-{2,3,4}
+```
+
+The summary stops if a test failed or is missing, or if the runs used different code or gave different results.
+
+## Run on real AWS
+
+This costs money and creates a temporary IAM role, so use a test account. Estimate: $0.16 to $0.30 per full run with no free minutes, plus a small S3 cost.
+Read `awslab/template.yaml` first. Set your own AWS credentials, then:
+
+```bash
+export CONFIRM_REAL_AWS=yes IAM_ROLES_APPROVED=yes OWNER_TAG=you
+export EXPECTED_ACCOUNT_ID=your-12-digit-account-id RUN_ID=$(openssl rand -hex 6)
+.venv/bin/python -m awslab.run my-smoke smoke
+export RUN_ID=$(openssl rand -hex 6)
+.venv/bin/python -m awslab.run my-run all
+```
+
+Each run deletes only its own pipelines and stack, then checks for leftovers. If it prints `CLEANUP PROBLEM`, check the AWS Console.
+
+## Run on the emulator
+
+```bash
 EMULATOR_ENV=/path/to/emulator-env.sh ./run.sh my-run all
 python3 summarize.py overlap results/raw/my-run/output.txt
 python3 summarize.py rollback results/raw/my-run/output.txt
 ```
 
 `EMULATOR_ENV` is a file that sets `EMU_HOME`, `EMU_BIN`, `EMU_FILES`, `EMU_PORT`, `AWS_ENDPOINT_URL`, the Region and the emulator's
-credentials. Each run starts an empty emulator and stops it at the end. The code refuses any endpoint except `127.0.0.1`
-and any account except the emulator's. The IAM role it makes exists only in the emulator.
-
-`results/` has four runs of the same code, with execution IDs removed. Their results are identical apart from random pipeline names.
+credentials. Saved emulator runs are the `.txt` files in `results/`. They use different test code from the AWS runs.
 
 MIT licence.
