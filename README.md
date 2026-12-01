@@ -1,6 +1,6 @@
 # CodePipeline execution modes and rollback
 
-Tests overlapping releases, approvals and stage rollback in SUPERSEDED, QUEUED and PARALLEL mode. The pipeline is
+I tested overlapping releases, approvals and stage rollback in SUPERSEDED, QUEUED and PARALLEL mode. The pipeline is
 S3 source -> manual approval -> S3 deploy. The tests read the deployed file to see which version is live.
 
 There are two separate programs:
@@ -10,7 +10,7 @@ There are two separate programs:
 ## Results
 
 `results/aws/aws-full-2`, `-3` and `-4` used the same code and gave identical results once IDs were removed. In `aws-full-1`, 11 of the 13
-tests stopped because of a bug in the test code, so only its 2 `onFailure` results are valid. The bug was fixed before run 2.
+tests stopped because of a bug in the test code, so only its 2 `onFailure` results are valid. I fixed the bug before run 2.
 
 | Test | Emulator | AWS docs | Real AWS (3 runs) |
 |---|---|---|---|
@@ -19,7 +19,7 @@ tests stopped because of a bug in the test code, so only its 2 `onFailure` resul
 | roll back to a rollback | worked | not allowed | rejected |
 | manual stage rollback in PARALLEL | worked | not available | worked |
 
-**Don't rely on the last row.** The docs say it isn't available. These runs used one Region and an S3 deploy action, on one day.
+**Don't rely on the last row.** The docs say it isn't available. My runs used one Region and an S3 deploy action, on one day.
 
 ## Check the results offline
 
@@ -34,7 +34,7 @@ The summary stops if a test failed or is missing, or if the runs used different 
 
 ## Run on real AWS
 
-This costs money and creates a temporary IAM role, so use a test account. Estimate: $0.16 to $0.30 per full run with no free minutes, plus a small S3 cost.
+This costs money and creates a temporary IAM role, so use a test account.
 Read `awslab/template.yaml` first. Set your own AWS credentials, then:
 
 ```bash
@@ -45,7 +45,14 @@ export RUN_ID=$(openssl rand -hex 6)
 .venv/bin/python -m awslab.run my-run all
 ```
 
-Each run deletes only its own pipelines and stack, then checks for leftovers. If it prints `CLEANUP PROBLEM`, check the AWS Console.
+## Cost and cleanup
+
+The offline checks and emulator runs don't create anything in a real AWS account. For a full AWS run, I estimated $0.16 to $0.30 with no
+free minutes, plus a small S3 cost. **That's an estimate. I haven't checked the final bill**, so check current prices first.
+
+Each AWS run deletes only its own pipelines and stack, then checks for leftovers. **If it's killed or prints `CLEANUP PROBLEM`, check the AWS
+Console** for anything from that run (pipelines, stack, buckets and role), and delete only what's yours. `run.sh` stops the emulator
+when it finishes.
 
 ## Run on the emulator
 
@@ -58,4 +65,6 @@ python3 summarize.py rollback results/raw/my-run/output.txt
 `EMULATOR_ENV` is a file that sets `EMU_HOME`, `EMU_BIN`, `EMU_FILES`, `EMU_PORT`, `AWS_ENDPOINT_URL`, the Region and the emulator's
 credentials. Saved emulator runs are the `.txt` files in `results/`. They use different test code from the AWS runs.
 
-MIT licence.
+## Licence
+
+[MIT](LICENSE), Abraiz Bashir.
