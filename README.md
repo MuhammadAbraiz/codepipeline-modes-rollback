@@ -2,6 +2,7 @@
 
 I tested overlapping releases, approvals and stage rollback in SUPERSEDED, QUEUED and PARALLEL mode. The pipeline is
 S3 source -> manual approval -> S3 deploy. The tests read the deployed file to see which version is live.
+**All releases in a pipeline deploy to one shared S3 target.** What happens with other deployment types may be different.
 
 There are two separate programs:
 - `awslab/` runs on **real AWS** (us-west-2).
@@ -20,6 +21,13 @@ tests stopped because of a bug in the test code, so only its 2 `onFailure` resul
 | manual stage rollback in PARALLEL | worked | not available | worked |
 
 **Don't rely on the last row.** The docs say it isn't available. My runs used one Region and an S3 deploy action, on one day.
+
+My runs had one S3 deploy action and no overlapping releases during the rollback. For the rejected rollback to a rollback, I tried
+it as soon as the first rollback finished. I can't rule out timing as the cause of that exact error.
+
+Each test waits for `Source` to succeed before it uploads the next ZIP. That's enough when one script does all the uploads. In a real pipeline
+with other uploads or triggers, start the release with an `S3_OBJECT_VERSION_ID` source override. I haven't tested that. The results match
+each execution ID to a version name, but don't include the S3 object version ID.
 
 ## Check the results offline
 
